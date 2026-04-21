@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SUROKASUBOY - すろっと</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a14;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: monospace;
+    overflow: hidden;
+  }
+
+.gameboy {
+width: 290px;
+background: #1a1a1a;
+border-radius: 12px 12px 44px 12px;
+padding: 14px 16px 24px;
+box-shadow:
+inset 0 2px 0 rgba(255,255,255,0.08),
+inset 0 -4px 0 rgba(0,0,0,0.6),
+0 0 40px rgba(80,80,200,0.15),
+4px 8px 32px rgba(0,0,0,0.8);
+position: relative;
+user-select: none;
+}
+
+/* accent stripe */
+.gameboy::before {
+content: ‘’;
+position: absolute;
+top: 0; left: 20px; right: 20px; height: 2px;
+background: linear-gradient(90deg, #333, #666, #333);
+border-radius: 2px;
+}
+
+.speaker-top {
+display: flex;
+justify-content: flex-end;
+gap: 3px;
+margin-bottom: 8px;
+padding-right: 4px;
+}
+.speaker-hole {
+width: 3px; height: 10px;
+background: #333;
+border-radius: 2px;
+}
+
+.brand {
+text-align: center;
+font-size: 8px;
+font-weight: bold;
+color: #666;
+letter-spacing: 3px;
+text-transform: uppercase;
+margin-bottom: 6px;
+}
+.brand span { color: #aaa; }
+
+.screen-bezel {
+background: #111;
+border-radius: 8px 8px 16px 16px;
+padding: 10px;
+margin-bottom: 12px;
+box-shadow:
+inset 0 2px 8px rgba(0,0,0,0.9),
+0 0 12px rgba(100,100,255,0.05);
+}
+
+.screen-label {
+text-align: center;
+font-size: 6px;
+color: #444;
+letter-spacing: 2px;
+margin-bottom: 4px;
+}
+
+.screen {
+width: 160px;
+height: 144px;
+margin: 0 auto;
+background: #9bbc0f;
+position: relative;
+overflow: hidden;
+image-rendering: pixelated;
+}
+
+#gameCanvas {
+width: 160px; height: 144px;
+image-rendering: pixelated;
+display: block;
+cursor: pointer;
+}
+
+.hit-flash {
+position: absolute;
+top: 0; left: 0; right: 0; bottom: 0;
+background: rgba(255,255,200,0.4);
+pointer-events: none;
+opacity: 0;
+transition: opacity 0.08s;
+}
+.hit-flash.show { opacity: 1; }
+
+.controls {
+display: flex;
+justify-content: space-between;
+align-items: center;
+padding: 0 4px;
+margin-bottom: 8px;
+}
+
+.dpad {
+position: relative;
+width: 56px; height: 56px;
+}
+.dpad-h, .dpad-v {
+position: absolute;
+background: #222;
+border-radius: 3px;
+}
+.dpad-h { width: 56px; height: 18px; top: 50%; transform: translateY(-50%); }
+.dpad-v { height: 56px; width: 18px; left: 50%; transform: translateX(-50%); }
+.dpad-center {
+position: absolute;
+width: 18px; height: 18px;
+background: #222;
+top: 50%; left: 50%;
+transform: translate(-50%,-50%);
+z-index: 1;
+}
+
+.ab-buttons {
+display: flex;
+gap: 8px;
+align-items: center;
+transform: rotate(-20deg);
+}
+.btn-ab {
+width: 24px; height: 24px;
+border-radius: 50%;
+border: none;
+cursor: pointer;
+font-size: 7px;
+font-weight: bold;
+color: #fff;
+display: flex;
+align-items: center;
+justify-content: center;
+box-shadow: 0 3px 0 rgba(0,0,0,0.6);
+transition: transform 0.05s, box-shadow 0.05s;
+-webkit-tap-highlight-color: transparent;
+}
+.btn-ab.btn-a { background: #8b0000; }
+.btn-ab.btn-b { background: #00008b; }
+.btn-ab:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,0.6); }
+
+.start-select {
+display: flex;
+gap: 8px;
+justify-content: center;
+margin-bottom: 10px;
+}
+.btn-ss {
+background: #333;
+border: none;
+border-radius: 10px;
+width: 40px; height: 8px;
+cursor: pointer;
+font-size: 5px;
+color: #888;
+transform: rotate(-8deg);
+box-shadow: 0 2px 0 rgba(0,0,0,0.5);
+-webkit-tap-highlight-color: transparent;
+}
+
+.speaker-bottom {
+display: flex;
+justify-content: flex-end;
+gap: 3px;
+padding-right: 8px;
+}
+
+/* LED indicator */
+.led {
+width: 6px; height: 6px;
+border-radius: 50%;
+background: #004400;
+box-shadow: none;
+position: absolute;
+top: 18px; left: 20px;
+transition: all 0.1s;
+}
+.led.on {
+background: #00ff44;
+box-shadow: 0 0 6px #00ff44;
+}
+</style>
+
+</head>
+<body>
+
+<div class="gameboy">
+  <div class="led" id="led"></div>
+
+  <div class="speaker-top">
+    <div class="speaker-hole"></div><div class="speaker-hole"></div>
+    <div class="speaker-hole"></div><div class="speaker-hole"></div>
+    <div class="speaker-hole"></div>
+  </div>
+
+  <div class="brand">◈ <span>SUROKASUBOY</span> ◈</div>
+
+  <div class="screen-bezel">
+    <div class="screen-label">· DOT MATRIX WITH STEREO SOUND ·</div>
+    <div class="screen">
+      <canvas id="gameCanvas" width="160" height="144"></canvas>
+      <div class="hit-flash" id="hitFlash"></div>
+    </div>
+  </div>
+
+  <div class="start-select">
+    <button class="btn-ss" id="btnSelect">SELECT</button>
+    <button class="btn-ss" id="btnStart">START</button>
+  </div>
+
+  <div class="controls">
+    <div class="dpad">
+      <div class="dpad-h"></div>
+      <div class="dpad-v"></div>
+      <div class="dpad-center"></div>
+    </div>
+    <div class="ab-buttons">
+      <button class="btn-ab btn-b" id="btnB">B</button>
+      <button class="btn-ab btn-a" id="btnA">A</button>
+    </div>
+  </div>
+
+  <div class="speaker-bottom">
+    <div class="speaker-hole"></div><div class="speaker-hole"></div>
+    <div class="speaker-hole"></div><div class="speaker-hole"></div>
+    <div class="speaker-hole"></div><div class="speaker-hole"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  SUROKASUBOY — すろっと
+//  GB解像度 160×144, 4色グリーンパレット
+// ============================================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+const C = { L0:'#9bbc0f', L1:'#8bac0f', L2:'#306230', L3:'#0f380f' };
+
+// ============================================================
+//  AUDIO
+// ============================================================
+let ac = null;
+function initAudio() {
+  if (ac) return;
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+}
+function sq(freq, dur, vol=0.12, type='square') {
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime+dur);
+  o.connect(g); g.connect(ac.destination);
+  o.start(); o.stop(ac.currentTime+dur);
+}
+function noise(dur, vol=0.1) {
+  if (!ac) return;
+  const buf = ac.createBuffer(1, ac.sampleRate*dur, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  const s=ac.createBufferSource(), g=ac.createGain();
+  s.buffer=buf; g.gain.setValueAtTime(vol,ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+dur);
+  s.connect(g); g.connect(ac.destination); s.start(); s.stop(ac.currentTime+dur);
+}
+
+function sndSpin()  { sq(200,0.05,0.06); }
+function sndStop()  { sq(440,0.08,0.1); sq(660,0.05,0.06); }
+function sndCoin()  { sq(660,0.06,0.12); sq(880,0.08,0.1); sq(1100,0.1,0.08); }
+function sndWin()   { [523,659,784,1047].forEach((f,i)=>setTimeout(()=>sq(f,0.2,0.15),i*80)); }
+function sndBigWin(){ [262,330,392,523,659,784,1047].forEach((f,i)=>setTimeout(()=>{sq(f,0.25,0.2);sq(f*2,0.15,0.1);},i*100)); }
+function sndMiss()  { sq(150,0.15,0.1,'sawtooth'); }
+function sndBad()   { [200,170,140].forEach((f,i)=>setTimeout(()=>sq(f,0.2,0.12,'sawtooth'),i*120)); }
+function sndCherry(){ sq(880,0.05,0.12); sq(1100,0.08,0.1); }
+function sndReach() {
+  // rising tension
+  [330,370,415,466,523].forEach((f,i)=>setTimeout(()=>sq(f,0.12,0.14),i*60));
+}
+
+// ============================================================
+//  PIXEL FONT
+// ============================================================
+const FONT = {
+  'A':[[0,1,0],[1,0,1],[1,1,1],[1,0,1],[1,0,1]],
+  'B':[[1,1,0],[1,0,1],[1,1,0],[1,0,1],[1,1,0]],
+  'C':[[0,1,1],[1,0,0],[1,0,0],[1,0,0],[0,1,1]],
+  'D':[[1,1,0],[1,0,1],[1,0,1],[1,0,1],[1,1,0]],
+  'E':[[1,1,1],[1,0,0],[1,1,0],[1,0,0],[1,1,1]],
+  'F':[[1,1,1],[1,0,0],[1,1,0],[1,0,0],[1,0,0]],
+  'G':[[0,1,1],[1,0,0],[1,0,1],[1,0,1],[0,1,1]],
+  'H':[[1,0,1],[1,0,1],[1,1,1],[1,0,1],[1,0,1]],
+  'I':[[1,1,1],[0,1,0],[0,1,0],[0,1,0],[1,1,1]],
+  'J':[[0,0,1],[0,0,1],[0,0,1],[1,0,1],[0,1,0]],
+  'K':[[1,0,1],[1,0,1],[1,1,0],[1,0,1],[1,0,1]],
+  'L':[[1,0,0],[1,0,0],[1,0,0],[1,0,0],[1,1,1]],
+  'M':[[1,0,1],[1,1,1],[1,1,1],[1,0,1],[1,0,1]],
+  'N':[[1,0,1],[1,1,1],[1,1,1],[1,1,1],[1,0,1]],
+  'O':[[0,1,0],[1,0,1],[1,0,1],[1,0,1],[0,1,0]],
+  'P':[[1,1,0],[1,0,1],[1,1,0],[1,0,0],[1,0,0]],
+  'R':[[1,1,0],[1,0,1],[1,1,0],[1,1,0],[1,0,1]],
+  'S':[[0,1,1],[1,0,0],[0,1,0],[0,0,1],[1,1,0]],
+  'T':[[1,1,1],[0,1,0],[0,1,0],[0,1,0],[0,1,0]],
+  'U':[[1,0,1],[1,0,1],[1,0,1],[1,0,1],[0,1,0]],
+  'V':[[1,0,1],[1,0,1],[1,0,1],[0,1,0],[0,1,0]],
+  'W':[[1,0,1],[1,0,1],[1,1,1],[1,1,1],[1,0,1]],
+  'X':[[1,0,1],[1,0,1],[0,1,0],[1,0,1],[1,0,1]],
+  'Y':[[1,0,1],[1,0,1],[0,1,0],[0,1,0],[0,1,0]],
+  'Z':[[1,1,1],[0,0,1],[0,1,0],[1,0,0],[1,1,1]],
+  '0':[[0,1,0],[1,0,1],[1,0,1],[1,0,1],[0,1,0]],
+  '1':[[0,1,0],[1,1,0],[0,1,0],[0,1,0],[1,1,1]],
+  '2':[[1,1,0],[0,0,1],[0,1,0],[1,0,0],[1,1,1]],
+  '3':[[1,1,0],[0,0,1],[0,1,0],[0,0,1],[1,1,0]],
+  '4':[[1,0,1],[1,0,1],[1,1,1],[0,0,1],[0,0,1]],
+  '5':[[1,1,1],[1,0,0],[1,1,0],[0,0,1],[1,1,0]],
+  '6':[[0,1,1],[1,0,0],[1,1,0],[1,0,1],[0,1,0]],
+  '7':[[1,1,1],[0,0,1],[0,1,0],[1,0,0],[1,0,0]],
+  '8':[[0,1,0],[1,0,1],[0,1,0],[1,0,1],[0,1,0]],
+  '9':[[0,1,0],[1,0,1],[0,1,1],[0,0,1],[1,1,0]],
+  '!':[[0,1,0],[0,1,0],[0,1,0],[0,0,0],[0,1,0]],
+  '?':[[1,1,0],[0,0,1],[0,1,0],[0,0,0],[0,1,0]],
+  ':':[[0,0,0],[0,1,0],[0,0,0],[0,1,0],[0,0,0]],
+  '-':[[0,0,0],[0,0,0],[1,1,1],[0,0,0],[0,0,0]],
+  ' ':[[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0]],
+  '/':[[0,0,1],[0,0,1],[0,1,0],[1,0,0],[1,0,0]],
+  '+':[[0,0,0],[0,1,0],[1,1,1],[0,1,0],[0,0,0]],
+  '.':[[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,1,0]],
+};
+function txt(str, sx, sy, color=C.L3, size=2) {
+  let x=sx; ctx.fillStyle=color;
+  for (const ch of str.toUpperCase()) {
+    const g=FONT[ch]||FONT[' '];
+    g.forEach((row,ry)=>row.forEach((bit,rx)=>{ if(bit) ctx.fillRect(x+rx*size, sy+ry*size, size, size); }));
+    x+=4*size;
+  }
+}
+
+// ============================================================
+//  SYMBOLS  (drawn in a 20×20 pixel cell on GB canvas)
+//  IDs: 0=7, 1=BAR, 2=Cherry, 3=Replay, 4=Grape, 5=Bell, 6=Smile
+// ============================================================
+function drawSymbol(id, cx, cy, size=20) {
+  // cx,cy = top-left of the cell
+  const s = size/20; // scale factor
+  function r(x,y,w,h,col) { ctx.fillStyle=col; ctx.fillRect(cx+x*s,cy+y*s,w*s,h*s); }
+
+  if (id===0) { // ★ 7 — Bold red 7
+    r(2,1,14,3,C.L3);  // top bar
+    r(12,1,4,3,C.L3);
+    r(8,4,6,3,C.L3);
+    r(4,7,6,3,C.L3);
+    r(2,10,6,3,C.L3);
+    r(2,13,12,3,C.L3); // middle accent
+    r(2,16,12,3,C.L3);
+    // inner lighter
+    r(3,2,10,1,C.L2);
+    r(13,2,2,1,C.L2);
+  }
+  else if (id===1) { // ■ BAR
+    r(1,2,18,16,C.L3);
+    r(2,3,16,14,C.L2);
+    r(3,5,14,4,C.L3);  // B
+    r(3,10,14,4,C.L3); // A R
+    r(4,6,5,2,C.L2);   // B hole
+    r(4,11,5,2,C.L2);
+    r(10,6,5,2,C.L2);
+    // text hint
+    r(4,4,3,1,C.L0);
+    r(9,4,2,1,C.L0);
+    r(13,4,3,1,C.L0);
+  }
+  else if (id===2) { // 🍒 Cherry
+    // stem
+    r(9,1,2,6,C.L3);
+    r(6,1,4,2,C.L3);
+    r(4,3,2,4,C.L3);
+    // right cherry
+    r(8,7,8,8,C.L3);
+    r(9,8,6,6,C.L2);
+    r(10,9,4,4,C.L0);
+    // left cherry
+    r(1,7,8,8,C.L3);
+    r(2,8,6,6,C.L2);
+    r(3,9,4,4,C.L0);
+    // shine
+    r(3,9,1,2,C.L1);
+    r(10,9,1,2,C.L1);
+  }
+  else if (id===3) { // ↩ Replay (circular arrow)
+    r(4,2,12,3,C.L3);
+    r(2,4,3,10,C.L3);
+    r(15,4,3,10,C.L3);
+    r(4,14,5,3,C.L3);
+    r(11,14,4,3,C.L3);
+    // inner cut
+    r(5,5,10,8,C.L0);
+    // arrow head
+    r(10,12,6,2,C.L3);
+    r(12,10,4,2,C.L3);
+    r(14,8,3,2,C.L3);
+  }
+  else if (id===4) { // 🍇 Grape
+    // 6 berries
+    [[2,2],[8,2],[14,2],[5,8],[11,8],[8,14]].forEach(([bx,by])=>{
+      r(bx,by,5,5,C.L3);
+      r(bx+1,by+1,3,3,C.L2);
+      r(bx+1,by+1,1,1,C.L0);
+    });
+    // stem
+    r(9,0,2,3,C.L3);
+    // leaf
+    r(11,0,4,3,C.L2);
+    r(12,1,2,2,C.L1);
+  }
+  else if (id===5) { // 🔔 Bell
+    r(7,1,6,2,C.L3);   // top knob
+    r(4,3,12,2,C.L3);  // upper bell
+    r(2,5,16,8,C.L3);  // bell body
+    r(2,13,16,2,C.L3); // rim
+    r(7,15,6,3,C.L3);  // clapper
+    // highlight
+    r(5,6,4,4,C.L2);
+    r(6,7,2,2,C.L1);
+  }
+  else if (id===6) { // 😊 Smile face
+    r(4,1,12,2,C.L3);  // top head
+    r(1,4,2,10,C.L3);  // left
+    r(17,4,2,10,C.L3); // right
+    r(4,16,12,2,C.L3); // chin
+    // face fill
+    r(3,3,14,13,C.L2);
+    // eyes
+    r(5,6,3,3,C.L3);
+    r(12,6,3,3,C.L3);
+    r(6,7,1,1,C.L0);
+    r(13,7,1,1,C.L0);
+    // smile
+    r(5,12,2,2,C.L3);
+    r(13,12,2,2,C.L3);
+    r(7,13,6,2,C.L3);
+    r(6,14,8,1,C.L3);
+  }
+}
+
+// ============================================================
+//  GAME STATE
+// ============================================================
+const SCREEN = { TITLE:'title', PLAY:'play', SPIN:'spin', RESULT:'result', CLEAR:'clear', OVER:'over' };
+let screen = SCREEN.TITLE;
+let credits = 30;
+let bet = 3;
+let usedRetry = false;
+
+// Reels: array of symbol IDs, current displayed index
+// Each reel has a "strip" — weighted list
+const STRIP = [
+  // 7:1, BAR:2, Cherry:4, Replay:6, Grape:7, Bell:2, Smile:8  (total 30 entries)
+  6,4,3,6,4,3,6,4,2,6,4,3,6,5,3,4,6,3,4,6,3,4,6,3,1,6,4,3,0,1,
+];
+// reel positions (index into STRIP)
+let reels    = [0, 10, 20];
+let spinning = [false, false, false];
+let spinSpeed= [0, 0, 0];
+let spinTarget=[-1,-1,-1]; // target symbol index after stop
+
+let tick = 0;
+let resultMsg   = '';
+let resultPay   = 0;
+let resultTimer = 0;
+let reachMode   = false;  // 7-reach active
+let flashTick   = 0;
+let titleBlink  = 0;
+
+// Internal reel position (float for smooth scroll)
+let reelPos = [0, 0, 0];
+let reelVel = [0, 0, 0];
+
+// ============================================================
+//  RNG — 300-sided die
+// ============================================================
+function roll300() { return Math.floor(Math.random()*300); }
+
+// ============================================================
+//  DIALOGUE
+// ============================================================
+const HAZURE_LINES = [
+  'KUSO! MATAKAYO!',
+  'HASANSURU!!',
+  'AAAAAAAA',
+  'NANIMO KONAI...',
+  'OWATTA',
+  'TONDERU YO',
+  'BIKUTOMO SHINAI',
+  'KAMI WA INAI',
+  'TAMASHII GA NAKU',
+  'MOU YAMERUKA',
+  'KIRYOKU TSUKITA',
+  'TOTEMO MURI',
+  'CHIN MO MO',
+  'KOKORO GA ITAI',
+  'YAMETARA?',
+  'WARAU SHIKA NAI',
+  'GOMI HAITA YO',
+  'SUWATTERU DAKE',
+  'NANNANO KORE',
+  'KAERITAI',
+];
+
+const ATARI_LINES = [
+  'YOSHI...',
+  'MADAMADA...',
+  'INOCHI GA TSUNAGATTA',
+  'SUKUWARETA',
+  'IKIRU IMI ARU',
+  'KAMI IRU JAN',
+  'YOKATTA NA',
+  'TASUKARU YO',
+  'NANTOKA NARU',
+  'AKIRAMENAI',
+  'IKERU KAMO',
+  'CHANSU DA!',
+  'KOREDA!',
+  'AGARU YOKAN',
+  'NAGARE KITERU',
+  'POPPONI INE',
+  'YOMIDORI DA',
+  'TSUGI MO TANOMU',
+  'CHODAI NA',
+  'OISHII YO',
+];
+
+function pickLine(arr) { return arr[Math.floor(Math.random()*arr.length)]; }
+
+// Returns {sym:[r0,r1,r2], pay:N, msg:'', isWin:bool, isClear:bool}
+function spinResult() {
+  const r = roll300();
+
+  // 777 — 1/150 → 2 numbers (0,1)
+  if (r < 2) return { sym:[0,0,0], pay:0, msg:'DAIATARI!!', sub:'KYOHA II HI DAYO!', isClear:true };
+
+  // BAR — 1/100 → 3 numbers (2-4)
+  if (r < 5) return { sym:[1,1,1], pay:10, msg:'CHI! BAR KA YO!', sub:'+10 CREDIT', isClear:false };
+
+  // Bell — 1/30 → 10 numbers (5-14)
+  if (r < 15) return { sym:[5,5,5], pay:15, msg:pickLine(ATARI_LINES), sub:'BELL +15', isClear:false };
+
+  // Replay — 1/8 → 38 numbers (15-52)
+  if (r < 53) return { sym:[3,3,3], pay:3, msg:pickLine(ATARI_LINES), sub:'REPLAY +3', isClear:false };
+
+  // Grape — 1/9 → 33 numbers (53-85)
+  if (r < 86) return { sym:[4,4,4], pay:6, msg:pickLine(ATARI_LINES), sub:'BUDO +6', isClear:false };
+
+  // Cherry — left only — 1/12 → 25 numbers (86-110)
+  if (r < 111) return { sym:[2, rand1(), rand1()], pay:4, msg:pickLine(ATARI_LINES), sub:'CHERRY +4', isClear:false };
+
+  // Smile — 1/20 → 15 numbers (111-125)
+  if (r < 126) return { sym:[6,6,6], pay:10, msg:pickLine(ATARI_LINES), sub:'NIKONIKO +10', isClear:false };
+
+  // MISS — ~58% (126-299) — house edge
+  return { sym:[missSyms(), missSyms(), missSyms()], pay:0, msg:pickLine(HAZURE_LINES), sub:'', isClear:false };
+}
+
+function rand1() { return [1,3,4,5,6][Math.floor(Math.random()*5)]; }
+function missSyms() {
+  // avoid 7,BAR,Bell triples on miss
+  return [3,4,5,6,3,4,6,3,4,6][Math.floor(Math.random()*10)];
+}
+
+// ============================================================
+//  SPIN ANIMATION STATE
+// ============================================================
+let pendingResult = null;
+let stoppedCount  = 0;
+let stopTicks     = [0,0,0];   // tick at which each reel stops
+let currentSyms   = [3,4,6];   // what's showing right now
+
+let reelScrolling = [false, false, false];
+
+function startSpin() {
+  if (screen !== SCREEN.PLAY) return;
+  if (credits <= 0) return;
+  credits -= bet;
+  pendingResult = spinResult();
+  stoppedCount = 0;
+  reachMode = false;
+  reelScrolling = [true, true, true];
+
+  // check 7-reach: first two reels will be 7
+  const res = pendingResult;
+  if (res.isClear || (res.sym[0]===0 && res.sym[1]===0)) {
+    reachMode = true;
+  }
+
+  // Stagger stop times
+  stopTicks[0] = tick + 40;
+  stopTicks[1] = tick + 80 + (reachMode ? 40 : 0);
+  stopTicks[2] = tick + 120 + (reachMode ? 80 : 0);
+
+  screen = SCREEN.SPIN;
+  sndSpin();
+  document.getElementById('led').classList.add('on');
+}
+
+// ============================================================
+//  DRAW HELPERS
+// ============================================================
+function fillBg(col=C.L0) { ctx.fillStyle=col; ctx.fillRect(0,0,160,144); }
+
+function drawSlotMachine() {
+  // Background
+  fillBg(C.L1);
+  // Striped wallpaper
+  ctx.fillStyle=C.L2;
+  for(let x=0;x<160;x+=10) ctx.fillRect(x,0,1,56);
+
+  // Machine body
+  ctx.fillStyle=C.L3;
+  ctx.fillRect(8,10,144,100);
+  ctx.fillStyle=C.L2;
+  ctx.fillRect(10,12,140,96);
+
+  // Title bar
+  ctx.fillStyle=C.L3;
+  ctx.fillRect(10,12,140,12);
+  txt('SUROTTO', 34, 14, C.L0, 1);
+
+  // Three reel windows - each 38wide x 30tall (just enough for 1 symbol + small margin)
+  for (let i=0;i<3;i++) {
+    const rx = 14 + i*46;
+    const ry = 38;
+    // Window frame (dark)
+    ctx.fillStyle=C.L3;
+    ctx.fillRect(rx-2, ry-2, 42, 34);
+    // Window bg (light)
+    ctx.fillStyle=C.L0;
+    ctx.fillRect(rx, ry, 38, 30);
+  }
+
+  // Payline (center horizontal line through all reels)
+  ctx.fillStyle=C.L3;
+  ctx.fillRect(8, 53, 6, 2);
+  ctx.fillRect(146, 53, 6, 2);
+}
+
+function drawReelSymbols() {
+  for (let i=0;i<3;i++) {
+    const rx = 14 + i*46;
+    const ry = 38;
+    // Symbol slot is 20x20 — center it in the 38x30 window
+    const sx = rx + 9;   // (38-20)/2 = 9
+    const sy = ry + 5;   // (30-20)/2 = 5
+
+    if (reelScrolling[i]) {
+      // While spinning: show motion blur lines instead of confusing symbols
+      ctx.fillStyle = C.L2;
+      const offset = (tick * 4 + i*7) % 8;
+      for (let j = 0; j < 4; j++) {
+        ctx.fillRect(rx+2, ry + (offset + j*8) % 30, 34, 3);
+      }
+      // Show a faint symbol that changes rapidly
+      const flickerSym = (tick + i*3) % 7;
+      ctx.globalAlpha = 0.4;
+      drawSymbol(flickerSym, sx, sy);
+      ctx.globalAlpha = 1;
+    } else {
+      // Stopped: show the actual symbol clearly
+      drawSymbol(currentSyms[i], sx, sy);
+    }
+  }
+}
+
+function drawCredits() {
+  // Bottom panel
+  ctx.fillStyle=C.L3;
+  ctx.fillRect(8,110,144,26);
+  ctx.fillStyle=C.L2;
+  ctx.fillRect(10,112,140,22);
+  txt('CREDIT:', 14, 116, C.L0, 1);
+  txt(String(credits).padStart(3,'0'), 66, 116, C.L0, 1);
+  txt('BET:'+bet, 100, 116, C.L1, 1);
+  // Press hint
+  if (screen===SCREEN.PLAY) {
+    if (Math.floor(tick/20)%2===0)
+      txt('PUSH!', 66, 124, C.L0, 1);
+  }
+}
+
+function drawResultOverlay() {
+  if (!resultMsg) return;
+  const isWin = resultPay > 0;
+
+  // Auto-size text to fit
+  const maxWidth = 124; // panel inner width
+  const charW1 = 4; // size 1 char width
+  const charW2 = 8; // size 2 char width
+  // Try size 2 first, fall back to size 1 if too long
+  const fitsSize2 = resultMsg.length * charW2 <= maxWidth;
+  const sizeMain = fitsSize2 ? 2 : 1;
+  const charW = fitsSize2 ? charW2 : charW1;
+
+  // Panel
+  ctx.fillStyle=C.L3; ctx.globalAlpha=0.9;
+  ctx.fillRect(14,36,132,48);
+  ctx.globalAlpha=1;
+  ctx.fillStyle=isWin ? C.L0 : C.L1;
+  ctx.fillRect(16,38,128,44);
+  ctx.fillStyle=C.L3;
+  ctx.fillRect(16,38,128,2);
+  ctx.fillRect(16,80,128,2);
+
+  // Flash effect on wins
+  const flash = flashTick > 0 && Math.floor(tick/4)%2===0;
+  const msgCol = flash ? C.L2 : C.L3;
+
+  // Center main text
+  const msgX = 80 - (resultMsg.length * charW / 2);
+  const msgY = isWin ? 44 : 50;
+  txt(resultMsg, Math.max(18, Math.floor(msgX)), msgY, msgCol, sizeMain);
+
+  // Sub line for wins
+  if (isWin && pendingResult?.sub) {
+    const sub = pendingResult.sub;
+    const subX = 80 - (sub.length * 4 / 2);
+    txt(sub, Math.max(18, Math.floor(subX)), 60, C.L2, 1);
+  }
+
+  // Continue hint
+  if (Math.floor(tick/20)%2===0)
+    txt('PUSH!', 68, 72, C.L3, 1);
+}
+
+function drawReachFlash() {
+  if (!reachMode || screen!==SCREEN.SPIN) return;
+  if (stoppedCount < 2) return;
+  // Reach message — blink
+  if (Math.floor(tick/8)%2===0) {
+    ctx.fillStyle=C.L3; ctx.globalAlpha=0.7;
+    ctx.fillRect(14,36,132,16);
+    ctx.globalAlpha=1;
+    txt('REACH!!', 54, 38, C.L0, 1);
+  }
+}
+
+// ============================================================
+//  TITLE SCREEN
+// ============================================================
+function drawTitle() {
+  fillBg(C.L1);
+  ctx.fillStyle=C.L2;
+  for(let y=0;y<144;y+=8) ctx.fillRect(0,y,160,1);
+
+  // Logo frame
+  ctx.fillStyle=C.L3;
+  ctx.fillRect(16,20,128,50);
+  ctx.fillStyle=C.L0;
+  ctx.fillRect(18,22,124,46);
+  ctx.fillStyle=C.L3;
+  ctx.fillRect(18,22,124,2);
+  ctx.fillRect(18,66,124,2);
+
+  txt('SUROTTO', 38, 30, C.L3, 3);
+  txt('SUROKASUBOY', 24, 50, C.L2, 1);
+
+  // Show sample symbols
+  [0,5,6].forEach((id,i)=>drawSymbol(id,20+i*46,80));
+
+  if (Math.floor(titleBlink/20)%2===0)
+    txt('PRESS START', 32, 130, C.L3, 1);
+}
+
+// ============================================================
+//  CLEAR / GAME OVER SCREENS
+// ============================================================
+function drawClear() {
+  fillBg(C.L2);
+  // Flash bg
+  if (Math.floor(tick/6)%2===0) {
+    ctx.fillStyle=C.L0; ctx.fillRect(0,0,160,144);
+  }
+  // 777 symbols
+  drawSymbol(0,10,20); drawSymbol(0,70,20); drawSymbol(0,130,20);
+
+  ctx.fillStyle=C.L3;
+  ctx.fillRect(14,50,132,58);
+  ctx.fillStyle=C.L0;
+  ctx.fillRect(16,52,128,54);
+
+  txt('DAIATARI!!', 22, 58, C.L3, 2);
+  txt('KYOHA II HI', 22, 78, C.L2, 1);
+  txt('DA YO!', 50, 88, C.L2, 1);
+
+  if (Math.floor(tick/20)%2===0)
+    txt('PRESS START', 32, 128, C.L3, 1);
+}
+
+function drawGameOver() {
+  fillBg(C.L3);
+  ctx.fillStyle=C.L2;
+  ctx.fillRect(0,0,160,144);
+
+  ctx.fillStyle=C.L3;
+  ctx.fillRect(14,28,132,88);
+  ctx.fillStyle=C.L0;
+  ctx.fillRect(16,30,128,84);
+
+  txt('GAME OVER', 26, 38, C.L3, 2);
+  txt('KYOHA BADDAY!', 18, 64, C.L2, 1);
+  txt('CREDIT: 000', 30, 82, C.L3, 1);
+
+  if (!usedRetry) {
+    ctx.fillStyle=C.L2;
+    ctx.fillRect(20,96,120,20);
+    txt('RETRY? +30CR', 26, 100, C.L0, 1);
+    if (Math.floor(tick/20)%2===0) txt('PUSH A BTN', 32, 108, C.L1, 1);
+  } else {
+    if (Math.floor(tick/20)%2===0)
+      txt('PRESS START', 32, 108, C.L3, 1);
+  }
+}
+
+// ============================================================
+//  MAIN DRAW
+// ============================================================
+function draw() {
+  if (screen===SCREEN.TITLE) { drawTitle(); return; }
+  if (screen===SCREEN.CLEAR) { drawClear(); return; }
+  if (screen===SCREEN.OVER)  { drawGameOver(); return; }
+
+  drawSlotMachine();
+  drawReelSymbols();
+  drawCredits();
+  drawReachFlash();
+  if (screen===SCREEN.RESULT) drawResultOverlay();
+}
+
+// ============================================================
+//  GAME LOOP
+// ============================================================
+function gameLoop() {
+  tick++;
+  titleBlink++;
+  if (flashTick > 0) flashTick--;
+
+  // Spin update
+  if (screen===SCREEN.SPIN) {
+    // Stop reels at their stop ticks
+    if (tick >= stopTicks[0] && stoppedCount===0) stopReel(0);
+    if (tick >= stopTicks[1] && stoppedCount===1) stopReel(1);
+    if (tick >= stopTicks[2] && stoppedCount===2) stopReel(2);
+  }
+
+  if (screen===SCREEN.RESULT) {
+    resultTimer++;
+    if (resultTimer > 120) {
+      // auto-advance if idle too long
+    }
+  }
+
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+function stopReel(i) {
+  stoppedCount++;
+  reelScrolling[i] = false;
+  // Snap to target symbol
+  currentSyms[i] = pendingResult.sym[i];
+
+  sndStop();
+
+  // Cherry special — left reel only
+  if (i===0 && pendingResult.sym[i]===2) {
+    sndCherry();
+  }
+
+  // Reach detection: 2 sevens stopped, 3rd still spinning
+  if (stoppedCount===2 && pendingResult.sym[0]===0 && pendingResult.sym[1]===0) {
+    sndReach();
+  }
+
+  // All stopped
+  if (stoppedCount===3) {
+    resolveResult();
+  }
+}
+
+function resolveResult() {
+  const res = pendingResult;
+  document.getElementById('led').classList.remove('on');
+
+  if (res.isClear) {
+    sndBigWin();
+    setTimeout(()=>{ screen=SCREEN.CLEAR; },600);
+    return;
+  }
+
+  resultMsg   = res.msg;
+  resultPay   = res.pay;
+  resultTimer = 0;
+  screen      = SCREEN.RESULT;
+
+  if (res.pay > 0) {
+    credits += res.pay;
+    flashTick = 60;
+    res.pay >= 10 ? sndWin() : sndCoin();
+  } else {
+    sndMiss();
+  }
+}
+
+// ============================================================
+//  INPUT
+// ============================================================
+function handleInput() {
+  initAudio();
+  if (ac.state==='suspended') ac.resume();
+
+  if (screen===SCREEN.TITLE) {
+    screen=SCREEN.PLAY;
+    credits=30; usedRetry=false;
+    currentSyms=[3,4,6]; reelScrolling=[false,false,false]; stoppedCount=0;
+    return;
+  }
+  if (screen===SCREEN.CLEAR || (screen===SCREEN.OVER && usedRetry)) {
+    screen=SCREEN.TITLE; return;
+  }
+  if (screen===SCREEN.OVER && !usedRetry) {
+    // Retry with 30 credits
+    usedRetry=true;
+    credits=30;
+    screen=SCREEN.PLAY;
+    sq(523,0.1,0.15); sq(659,0.1,0.15);
+    return;
+  }
+  if (screen===SCREEN.PLAY) {
+    if (credits <= 0) { screen=SCREEN.OVER; sndBad(); return; }
+    startSpin(); return;
+  }
+  if (screen===SCREEN.RESULT) {
+    resultMsg=''; resultPay=0;
+    if (credits <= 0) { screen=SCREEN.OVER; sndBad(); }
+    else screen=SCREEN.PLAY;
+    return;
+  }
+}
+
+// Button bindings
+['btnA','btnB','btnStart','btnSelect'].forEach(id=>{
+  const el=document.getElementById(id);
+  el.addEventListener('click', handleInput);
+  el.addEventListener('touchstart', e=>{ e.preventDefault(); handleInput(); });
+});
+canvas.addEventListener('click', handleInput);
+canvas.addEventListener('touchstart', e=>{ e.preventDefault(); handleInput(); });
+document.addEventListener('keydown', e=>{
+  if([' ','z','x','Enter'].includes(e.key)){ e.preventDefault(); handleInput(); }
+});
+
+requestAnimationFrame(gameLoop);
+</script>
+
+</body>
+</html>
